@@ -2378,6 +2378,34 @@ if (!function_exists('manage_content_img_layout_slot_value')) {
     }
 }
 
+if (!function_exists('manage_content_layout_overlay_msg_show')) {
+    /**
+     * 內文 Sort 1–6 的 isShow（呈現方式）覆寫圖片槽（槽位 = Sort + 1）
+     *
+     * @param array<int,int> $imgType
+     * @param array<int,mixed> $msgShowBySort
+     * @return array<int,int>
+     */
+    function manage_content_layout_overlay_msg_show(array $imgType, array $msgShowBySort): array
+    {
+        foreach ($msgShowBySort as $sort => $raw) {
+            $slot = (int)$sort + 1;
+            if ($slot < 2 || $slot > 7) {
+                continue;
+            }
+            if (manage_content_img_layout_is_empty($raw)) {
+                continue;
+            }
+            $n = manage_content_img_layout_normalize($raw);
+            if ($n >= 1 && $n <= 4) {
+                $imgType[$slot] = $n;
+            }
+        }
+
+        return $imgType;
+    }
+}
+
 if (!function_exists('manage_render_content_layout_select')) {
     /** 輸出內容區塊呈現方式下拉（name=intType{n}） */
     function manage_render_content_layout_select(int $slot): void {
@@ -4883,6 +4911,7 @@ if (!function_exists('crud_save_module_qa_slots')) {
 if (!function_exists('crud_save_msg_blocks_multilang')) {
     /**
      * 儲存多語系內文子表（Contents{段}_{語系}、isShow{段}_{語系}）
+     * $saveContentLayout 為 true 時，呈現方式 intType{段+1} 寫入 isShow（1–4）
      *
      * @param array<int, array<int, string>> $contentsByLangBlock [語系][段] => HTML
      */
@@ -4893,7 +4922,8 @@ if (!function_exists('crud_save_msg_blocks_multilang')) {
         array $contentsByLangBlock,
         array $filter,
         int $blockCount = 6,
-        ?array $langIndexes = null
+        ?array $langIndexes = null,
+        bool $saveContentLayout = false
     ): void {
         if (!function_exists('chkTable') || !chkTable($tableMsg)) {
             return;
@@ -4914,7 +4944,12 @@ if (!function_exists('crud_save_msg_blocks_multilang')) {
                 $html    = crud_sanitize_ckeditor_html_for_storage(
                     (string)($contentsByLangBlock[$n][$i] ?? '')
                 );
-                if ($html === '' && !isset($filter[$showKey])) {
+                $imgSlot = $i + 1;
+                $layoutVal = null;
+                if ($saveContentLayout && array_key_exists('intType' . $imgSlot, $filter)) {
+                    $layoutVal = manage_content_img_layout_slot_value($imgSlot, $filter['intType' . $imgSlot]);
+                }
+                if ($html === '' && !isset($filter[$showKey]) && $layoutVal === null) {
                     continue;
                 }
 
@@ -4925,16 +4960,21 @@ if (!function_exists('crud_save_msg_blocks_multilang')) {
                     'Contents' => $html,
                     'dtDate'   => date('Y-m-d H:i:s'),
                 ];
-                if (isset($filter[$showKey])) {
+                if ($layoutVal !== null) {
+                    $row['isShow'] = SqlFilter($layoutVal, 'int');
+                } elseif (isset($filter[$showKey])) {
                     $row['isShow'] = SqlFilter((string)$filter[$showKey], 'tab');
                 }
-
-                $row = crud_filter_row_for_table($tableMsg, $row);
 
                 $existing = crud_fetch_one(
                     "SELECT PKey FROM {$tableMsg} WHERE {$fkName} = :fk AND intLang = :lang AND Sort = :sort",
                     ['fk' => $parentPKey, 'lang' => $n, 'sort' => $i]
                 );
+                if ($html === '' && $existing !== null) {
+                    unset($row['Contents']);
+                }
+
+                $row = crud_filter_row_for_table($tableMsg, $row);
 
                 $pdo = new dbPDO();
                 if ($existing !== null) {
@@ -5211,6 +5251,7 @@ if (!function_exists('crud_delete_img_row')) {
 if (!function_exists('crud_save_img_slots')) {
     /**
      * 儲存多欄位圖檔子表（paper_img 等）
+     * $skipContentLayout 為 true 時，內容槽 Sort>=2 的呈現方式不寫入圖檔表（改由 *_msg.isShow）
      *
      * @param array<int,string> $photos   Sort => 檔名
      * @param array<int,int>    $photoW
@@ -5228,7 +5269,8 @@ if (!function_exists('crud_save_img_slots')) {
         array $photoM,
         array $filter,
         int $maxSlots,
-        string $uploadBase
+        string $uploadBase,
+        bool $skipContentLayout = false
     ): void {
         if (!function_exists('chkTable') || !chkTable($tableImg)) {
             return;
@@ -5256,7 +5298,10 @@ if (!function_exists('crud_save_img_slots')) {
                 }
             }
 
-            $layoutFilter = $filter['intType' . $i] ?? $filter['imgShow' . $i] ?? null;
+            $persistLayout = !($skipContentLayout && $i >= 2);
+            $layoutFilter = $persistLayout
+                ? ($filter['intType' . $i] ?? $filter['imgShow' . $i] ?? null)
+                : null;
 
             if (empty($photos[$i])) {
                 if ($layoutFilter !== null) {
@@ -5299,16 +5344,16 @@ if (!function_exists('crud_save_img_slots')) {
             if (isset($photoM[$i])) {
                 $row['PhotoM'] = SqlFilter($photoM[$i], 'tab');
             }
-            if (isset($filter['intType' . $i]) && (int)$filter['intType' . $i] === 2
+            if ($persistLayout && isset($filter['intType' . $i]) && (int)$filter['intType' . $i] === 2
                 && function_exists('crud_table_has_column') && crud_table_has_column($tableImg, 'intType')) {
                 $row['intType'] = SqlFilter(2, 'int');
-            } elseif (isset($filter['intType' . $i])) {
+            } elseif ($persistLayout && isset($filter['intType' . $i])) {
                 $layoutVal = manage_content_img_layout_slot_value(
                     $i,
                     $filter['intType' . $i]
                 );
                 $row['intType'] = SqlFilter($layoutVal, 'int');
-            } elseif (isset($filter['imgShow' . $i])) {
+            } elseif ($persistLayout && isset($filter['imgShow' . $i])) {
                 $layoutVal = manage_content_img_layout_slot_value(
                     $i,
                     $filter['imgShow' . $i]

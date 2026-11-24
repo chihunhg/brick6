@@ -2641,7 +2641,7 @@ if (!function_exists('frontend_content_layout_css')) {
 if (!function_exists('frontend_fetch_content_layouts')) {
     /**
      * 內容區塊呈現方式（內容欄位 1–6）
-     * 優先 news_msg.imgShow；其次 news_img.intType（img Sort = 內容欄位 + 1）
+     * 優先 *_msg.isShow；其次 *_img.intType（img Sort = 內容欄位 + 1）
      *
      * @return array<int,int>
      */
@@ -2688,13 +2688,13 @@ if (!function_exists('frontend_fetch_content_layouts')) {
         $msgTable = trim((string)($cfg['msg'] ?? ''));
         if ($msgTable !== ''
             && function_exists('crud_table_has_column')
-            && crud_table_has_column($msgTable, 'imgShow')
+            && crud_table_has_column($msgTable, 'isShow')
         ) {
-            $sql = "SELECT Sort, imgShow FROM {$msgTable}"
+            $sql = "SELECT Sort, isShow FROM {$msgTable}"
                 . " WHERE {$fkCol} = :parentPKey AND intLang = :intLang ORDER BY Sort";
             foreach (crud_fetch_all($sql, ['parentPKey' => $parentPKey, 'intLang' => (int)$this_lang]) as $row) {
                 $contentSlot = crud_row_int($row, 'Sort');
-                $n = manage_content_img_layout_normalize($row['imgShow']);
+                $n = manage_content_img_layout_normalize($row['isShow']);
                 if ($n > 0) {
                     $layouts[$contentSlot] = $n;
                 }

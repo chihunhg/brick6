@@ -236,10 +236,17 @@ if (!function_exists('class1_detail_load_children')) {
                     $sort = (int)($r['Sort'] ?? 0);
                     if ($sort >= 1 && $sort <= 6) {
                         $v['Contents'][$sort][$n] = (string)($r['Contents'] ?? '');
-                        $v['MsgShow'][$sort] = (string)($r['isShow'] ?? '');
+                        $showRaw = (string)($r['isShow'] ?? '');
+                        if (!isset($v['MsgShow'][$sort]) || (string)$v['MsgShow'][$sort] === '') {
+                            $v['MsgShow'][$sort] = $showRaw;
+                        }
                     }
                 }
             }
+            $v['ImgType'] = manage_content_layout_overlay_msg_show(
+                is_array($v['ImgType'] ?? null) ? $v['ImgType'] : manage_content_img_layout_defaults(),
+                is_array($v['MsgShow'] ?? null) ? $v['MsgShow'] : []
+            );
         }
 
         if (($tables['link'] ?? '') !== '' && function_exists('chkTable') && chkTable($tables['link'])) {

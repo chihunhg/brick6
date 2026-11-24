@@ -133,7 +133,9 @@ try {
             $parentPKey,
             $DecodedContents,
             $filter_array,
-            6
+            6,
+            null,
+            true
         );
     }
     if ($table_img !== '') {
@@ -148,7 +150,8 @@ try {
             $PhotoM,
             $filter_array,
             $maxSlots,
-            $upload_foder
+            $upload_foder,
+            true
         );
     }
 
