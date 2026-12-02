@@ -423,6 +423,16 @@
     return SITE_ROOT + path + "?ver=" + encodeURIComponent(CSS_VER);
   });
 
+  // 內建 eraser 是細線橡皮擦，繁中提示被對成「清除樣式」。
+  // 改成 CKEditor「清除格式」的字形：文字 T、底下橫線、右下橡皮擦。
+  var CLEAR_FORMAT_ICON =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">' +
+    '<path fill="currentColor" d="M2 2h10v1.5H8.7V9.7H6.5V3.5H2z"/>' +
+    '<path fill="currentColor" d="M1.1 11.7h7.6v1.2H1.1z"/>' +
+    '<path fill="currentColor" d="M9.15 10.55 12.85 12.35 10.9 15.7 7.2 13.9z"/>' +
+    "</svg>";
+  J.modules.Icon.set("eraser", CLEAR_FORMAT_ICON);
+
   var config = {
     language: "zh_tw",
     iframe: true,
@@ -513,6 +523,9 @@
       },
       fontsize: {
         list: J.atom([12, 14, 16, 18, 20, 24, 28, 32])
+      },
+      eraser: {
+        tooltip: "清除格式"
       }
     },
     defaultFontSizePoints: "px",
