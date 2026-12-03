@@ -38,8 +38,8 @@ foreach ($listRows as $row) {
             </div>
             <div><?php echo e($orderNo); ?></div>
             <div class="textCenter"><?php echo e(number_format($price)); ?></div>
-            <div><?php echo e($email); ?></div>
-            <div><?php echo e((string)($row['Member_Name'] ?? '')); ?></div>
+            <div><?php echo e(mask_email($email)); ?></div>
+            <div><?php echo e(mask_name((string)($row['Member_Name'] ?? ''))); ?></div>
             <div class="textCenter">
                 <span class="dateSpan"><?php echo e(coupon_date_for_list($row['dtDate'] ?? '')); ?></span>
             </div>

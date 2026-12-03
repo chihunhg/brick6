@@ -14,6 +14,7 @@ declare(strict_types=1);
  * - Token 簽章：sign_id(), verify_id()
  * - 對稱加解密：sec_encrypt(), sec_decrypt()（金鑰 APP_SECRET_KEY）
  * - 視圖常用安全輔助：safe_tel(), tel_href(), is_external_link(), safe_inline_html()
+ * - 個資遮罩顯示：mask_name(), mask_mobile(), mask_tel(), mask_email(), mask_pii()
  */
 
 /* -------------------------------------------------------
@@ -1054,6 +1055,181 @@ if (!function_exists('safe_tel')) {
     function safe_tel(string $tel): string {
         $clean = preg_replace('/[^0-9+]/', '', (string)$tel);
         return $clean === null ? '' : $clean;
+    }
+}
+
+if (!function_exists('mask_name_token')) {
+    /** 單一姓名片段：留首尾，中間以 * 取代；兩字只留首字 */
+    function mask_name_token(string $token): string {
+        $token = trim($token);
+        if ($token === '') {
+            return '';
+        }
+        $len = mb_strlen($token, 'UTF-8');
+        if ($len <= 1) {
+            return '*';
+        }
+        $first = mb_substr($token, 0, 1, 'UTF-8');
+        if ($len === 2) {
+            return $first . '*';
+        }
+        $last = mb_substr($token, -1, 1, 'UTF-8');
+        $stars = str_repeat('*', $len - 2);
+        return $first . $stars . $last;
+    }
+}
+
+if (!function_exists('mask_name')) {
+    /**
+     * 姓名遮罩。例：王小明 → 王*明；歐陽娜娜 → 歐**娜；John Smith → J**n S***h
+     * 回傳未跳脫字串，輸出 HTML 時請再包 e()。
+     */
+    function mask_name(?string $name): string {
+        $name = trim((string)$name);
+        if ($name === '') {
+            return '';
+        }
+        $name = preg_replace('/\s+/u', ' ', $name) ?? $name;
+        $parts = preg_split('/\s+/u', $name) ?: [$name];
+        $masked = [];
+        foreach ($parts as $part) {
+            if ($part === '') {
+                continue;
+            }
+            $masked[] = mask_name_token($part);
+        }
+        return implode(' ', $masked);
+    }
+}
+
+if (!function_exists('mask_digits_keep')) {
+    /** 數字遮罩：留前 $head 碼與後 $tail 碼，中間改 * */
+    function mask_digits_keep(string $digits, int $head, int $tail): string {
+        $len = strlen($digits);
+        if ($len === 0) {
+            return '';
+        }
+        if ($len <= 2) {
+            return str_repeat('*', $len);
+        }
+        if ($head + $tail >= $len) {
+            $head = 1;
+            $tail = 1;
+        }
+        if ($head + $tail >= $len) {
+            return substr($digits, 0, 1) . str_repeat('*', $len - 1);
+        }
+        $mid = $len - $head - $tail;
+        return substr($digits, 0, $head) . str_repeat('*', $mid) . substr($digits, -$tail);
+    }
+}
+
+if (!function_exists('mask_mobile')) {
+    /**
+     * 手機遮罩。固定留後 5 碼，前面為 *****。例：0912345678 → *****45678
+     */
+    function mask_mobile(?string $mobile): string {
+        $raw = trim((string)$mobile);
+        if ($raw === '') {
+            return '';
+        }
+        $digits = preg_replace('/\D+/', '', $raw) ?? '';
+        if ($digits === '') {
+            return mask_name($raw);
+        }
+        $tailLen = min(5, strlen($digits));
+        $tail = substr($digits, -$tailLen);
+        return '*****' . $tail;
+    }
+}
+
+if (!function_exists('mask_tel')) {
+    /**
+     * 電話遮罩。市話留前 2 碼（區碼）與後 3 碼，例：0223456789 → 02*****789
+     * 若為 09 開頭手機則改走 mask_mobile()。
+     */
+    function mask_tel(?string $tel): string {
+        $raw = trim((string)$tel);
+        if ($raw === '') {
+            return '';
+        }
+        $digits = preg_replace('/\D+/', '', $raw) ?? '';
+        if ($digits === '') {
+            return mask_name($raw);
+        }
+        if (strlen($digits) >= 10 && str_starts_with($digits, '09')) {
+            return mask_mobile($digits);
+        }
+        $head = 2;
+        $prefix3 = substr($digits, 0, 3);
+        $threeDigitArea = ['037', '049', '082', '083', '089'];
+        if (in_array($prefix3, $threeDigitArea, true)) {
+            $head = 3;
+        }
+        return mask_digits_keep($digits, $head, 3);
+    }
+}
+
+if (!function_exists('mask_email')) {
+    /**
+     * Email 遮罩。帳號留首尾，網域保留。例：user@example.com → u**r@example.com
+     * 多組以 ; 或 , 分隔時逐一遮罩。
+     */
+    function mask_email(?string $email): string {
+        $email = trim((string)$email);
+        if ($email === '') {
+            return '';
+        }
+        if (preg_match('/[;,]/', $email) === 1) {
+            $parts = preg_split('/\s*[;,]\s*/', $email) ?: [];
+            $masked = [];
+            foreach ($parts as $part) {
+                if ($part === '') {
+                    continue;
+                }
+                $masked[] = mask_email($part);
+            }
+            return implode('; ', $masked);
+        }
+        $at = strrpos($email, '@');
+        if ($at === false || $at === 0) {
+            return mask_name($email);
+        }
+        $local = substr($email, 0, $at);
+        $domain = substr($email, $at);
+        $len = mb_strlen($local, 'UTF-8');
+        if ($len <= 1) {
+            $maskedLocal = '*';
+        } elseif ($len === 2) {
+            $maskedLocal = mb_substr($local, 0, 1, 'UTF-8') . '*';
+        } else {
+            $first = mb_substr($local, 0, 1, 'UTF-8');
+            $last = mb_substr($local, -1, 1, 'UTF-8');
+            $maskedLocal = $first . str_repeat('*', $len - 2) . $last;
+        }
+        return $maskedLocal . $domain;
+    }
+}
+
+if (!function_exists('mask_pii')) {
+    /**
+     * 依種類遮罩個資。$kind：name、mobile、tel、email（或中文：姓名、手機、電話、email）
+     */
+    function mask_pii(?string $value, string $kind): string {
+        $kind = strtolower(trim($kind));
+        if ($kind === 'name' || $kind === '姓名') {
+            return mask_name($value);
+        }
+        if ($kind === 'mobile' || $kind === '手機' || $kind === '手機號') {
+            return mask_mobile($value);
+        }
+        if ($kind === 'tel' || $kind === 'phone' || $kind === '電話') {
+            return mask_tel($value);
+        }
+        if ($kind === 'email' || $kind === 'mail') {
+            return mask_email($value);
+        }
+        return mask_name($value);
     }
 }
 if (!function_exists('tel_href')) {

@@ -115,19 +115,19 @@ $listBackUrl = manage_breadcrumbs_list_href('list.php');
                                         <tbody>
                                             <tr>
                                                 <th class="table-light" style="width:20%">姓名</th>
-                                                <td><?php echo e((string)($strName ?? '')); ?></td>
+                                                <td><?php echo e(mask_name((string)($strName ?? ''))); ?></td>
                                             </tr>
                                             <tr>
                                                 <th class="table-light">Email</th>
-                                                <td><?php echo e((string)($EMail ?? '')); ?></td>
+                                                <td><?php echo e(mask_email((string)($EMail ?? ''))); ?></td>
                                             </tr>
                                             <tr>
                                                 <th class="table-light">電話</th>
-                                                <td><?php echo e((string)($Tel ?? '')); ?></td>
+                                                <td><?php echo e(mask_tel((string)($Tel ?? ''))); ?></td>
                                             </tr>
                                             <tr>
                                                 <th class="table-light">行動電話</th>
-                                                <td><?php echo e((string)($Mobile ?? '')); ?></td>
+                                                <td><?php echo e(mask_mobile((string)($Mobile ?? ''))); ?></td>
                                             </tr>
                                             <tr>
                                                 <th class="table-light">地址</th>

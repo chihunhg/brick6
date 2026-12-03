@@ -30,7 +30,7 @@ foreach ($listRows as $row) {
                     <input type="checkbox" name="nid[]" value="<?php echo $rowPKey; ?>" class="customCheckbox">
                 </label>
             </div>
-            <div><?php echo e((string)($row['EMail'] ?? '')); ?></div>
+            <div><?php echo e(mask_email((string)($row['EMail'] ?? ''))); ?></div>
             <div class="textCenter">
                 <span class="dateSpan"><?php echo Date_EN($row['dtDate'] ?? '', 1); ?></span>
             </div>

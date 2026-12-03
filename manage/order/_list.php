@@ -46,7 +46,7 @@ foreach ($listRows as $row) {
                 <span class="dateSpan"><?php echo e((string)$dtDate); ?></span>
             </div>
             <div><?php echo e($orderNo); ?></div>
-            <div><?php echo e($recipient); ?></div>
+            <div><?php echo e(mask_name($recipient)); ?></div>
             <div><?php echo e(PayType($intPay)); ?></div>
             <div><?php echo e(FlowState($intState)); ?></div>
             <div class="textCenter"><?php echo e(number_format($totalPrice)); ?></div>

@@ -157,9 +157,9 @@ $clearUrl = ($WorkFile ?? 'list.php')
                                                 <input type="checkbox" name="nid[]" value="<?php echo $rowPKey; ?>" class="customCheckbox">
                                             </label>
                                         </div>
-                                        <div><?php echo e((string)($row['EMail'] ?? '')); ?></div>
-                                        <div><?php echo e((string)($row['strName'] ?? '')); ?></div>
-                                        <div><?php echo e((string)($row['Mobile'] ?? '')); ?></div>
+                                        <div><?php echo e(mask_email((string)($row['EMail'] ?? ''))); ?></div>
+                                        <div><?php echo e(mask_name((string)($row['strName'] ?? ''))); ?></div>
+                                        <div><?php echo e(mask_mobile((string)($row['Mobile'] ?? ''))); ?></div>
                                         <div class="textCenter">
                                             <span class="dateSpan"><?php echo Date_EN($row['dtDate'] ?? '', 0); ?></span>
                                         </div>
