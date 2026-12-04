@@ -27,7 +27,7 @@
     (document.currentScript && document.currentScript.src) ||
     ""
   ).replace(/[^\/]*$/, "");
-  var ELFINDER_URL = basePath + "../elFinder/elfinder_cke.php";
+  var ELFINDER_URL = basePath + "../tsgFinder/elfinder_cke.php";
   var CSS_VER =
     (document.currentScript && document.currentScript.dataset.cssVer) || "0";
   var IMAGE_EXT = /\.(jpe?g|png|gif|webp|svg|bmp)(\?.*)?$/i;
@@ -144,7 +144,7 @@
   };
 
   if (typeof BroadcastChannel === "function") {
-    var elfinderChannel = new BroadcastChannel("brick6-elfinder");
+    var elfinderChannel = new BroadcastChannel("elfinder");
     elfinderChannel.onmessage = function (ev) {
       var data = ev.data || {};
       var editorId = elfinderTokens[data.token];
@@ -464,7 +464,8 @@
       "eraser",
       "\n",
       "link",
-      elfinderButton,
+	  //預設關閉elfinder
+      //elfinderButton,
       "image",
       "table",
       videoButton,
@@ -515,7 +516,7 @@
         list: J.atom([12, 14, 16, 18, 20, 24, 28, 32])
       },
       eraser: {
-        tooltip: "清除格式"
+        tooltip: "移除格式"
       }
     },
     defaultFontSizePoints: "px",

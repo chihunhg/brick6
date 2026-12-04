@@ -1,8 +1,9 @@
 <?php
 if (session_status() !== PHP_SESSION_ACTIVE) {
+	// 只依實際連線決定 Secure。誤信 X-Forwarded-Proto 會在 HTTP 送出 Secure cookie，
+	// 瀏覽器丟掉新 cookie、留下舊的 PHPSESSID，登入後就變成未登入。無痕沒有舊 cookie 所以正常。
 	$__sessHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-		|| (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443)
-		|| (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https');
+		|| ((int)($_SERVER['SERVER_PORT'] ?? 0) === 443);
 	session_set_cookie_params([
 		'lifetime' => 0,
 		'path' => '/',
@@ -11,8 +12,66 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
 		'httponly' => true,
 		'samesite' => 'Lax',
 	]);
+
+	$__cookieHeader = (string)($_SERVER['HTTP_COOKIE'] ?? '');
+	$__sessName = session_name();
+	$__sessIds = [];
+	if ($__cookieHeader !== '' && preg_match_all(
+		'/(?:^|;\s*)' . preg_quote($__sessName, '/') . '=([^;]*)/',
+		$__cookieHeader,
+		$__sessMatches
+	)) {
+		foreach ($__sessMatches[1] as $__rawId) {
+			$__rawId = rawurldecode(trim((string)$__rawId));
+			if ($__rawId !== '' && preg_match('/^[A-Za-z0-9,-]+$/', $__rawId)) {
+				$__sessIds[] = $__rawId;
+			}
+		}
+	}
+	if (count($__sessIds) > 1) {
+		$__chosen = null;
+		$__save = session_save_path();
+		if (str_contains($__save, ';')) {
+			$__parts = explode(';', $__save);
+			$__save = (string)end($__parts);
+		}
+		$__save = trim($__save);
+		if ($__save === '') {
+			$__save = sys_get_temp_dir();
+		}
+		foreach (array_reverse($__sessIds) as $__candidate) {
+			$__file = rtrim($__save, "/\\") . DIRECTORY_SEPARATOR . 'sess_' . $__candidate;
+			if (!is_file($__file)) {
+				continue;
+			}
+			$__raw = (string)@file_get_contents($__file, false, null, 0, 65536);
+			if (
+				str_contains($__raw, 'Manage|s:3:"Yes"')
+				|| str_contains($__raw, '"Manage";s:3:"Yes"')
+				|| str_contains($__raw, 'MFA_Pending|b:1')
+				|| str_contains($__raw, '"MFA_Pending";b:1')
+			) {
+				$__chosen = $__candidate;
+				break;
+			}
+		}
+		session_id($__chosen ?? $__sessIds[count($__sessIds) - 1]);
+	}
 	session_start();
-	unset($__sessHttps);
+	unset(
+		$__sessHttps,
+		$__cookieHeader,
+		$__sessName,
+		$__sessMatches,
+		$__sessIds,
+		$__rawId,
+		$__chosen,
+		$__save,
+		$__parts,
+		$__candidate,
+		$__file,
+		$__raw
+	);
 }
 /* ---- 輸出編碼 & 快取 ---- */
 if (!empty($manage_binary_export)) {
@@ -26,7 +85,14 @@ if (!empty($manage_binary_export)) {
 	}
 }
 date_default_timezone_set('Asia/Taipei');
-
+// ---- 錯誤顯示（依環境）----
+$env = $_ENV['APP_ENV'] ?? getenv('APP_ENV') ?? 'production';
+error_reporting(E_ALL & ~E_NOTICE & ~E_WARNING & ~E_DEPRECATED);
+if ($env === 'production') {
+    ini_set('display_errors', '0');
+    ini_set('display_startup_errors', '0');
+    error_reporting(E_ALL & ~E_NOTICE & ~E_WARNING & ~E_DEPRECATED);
+}
 require_once dirname(dirname(__FILE__)).'/include/host.php';//引入文件（須先載入 .env）
 app_configure_error_display();
 require_once dirname(dirname(__FILE__)).'/include/Conn.php';//引入文件

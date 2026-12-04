@@ -533,16 +533,34 @@ function handle_ls(): void {
         json_out(['list' => new stdClass()]);
     }
 
+    // elFinder 上傳前會用 intersect[] 詢問「待上傳檔名」是否已存在。
+    // 若忽略此條件並回傳整個目錄，前端會把所有 hash 再附加到上傳請求；
+    // 大型目錄因此可能超過 PHP max_input_vars / max_multipart_body_parts。
+    $intersect = get_param_values(['intersect', 'intersect[]']);
+    $intersectNames = null;
+    if (!empty($intersect)) {
+        $intersectNames = [];
+        foreach ($intersect as $name) {
+            $intersectNames[(string)$name] = true;
+        }
+    }
+
     $dict = [];
     foreach (safe_enum_dirs($dir) as $d) {
         $name = basename($d);
+        if ($intersectNames !== null && !isset($intersectNames[$name])) {
+            continue;
+        }
         $relChild = trim(str_replace('\\', '/', to_rel($d, $ctx['vol_base'])), '/');
-        $dict[$name] = hash_path($relChild, $ctx['prefix']);
+        $dict[hash_path($relChild, $ctx['prefix'])] = $name;
     }
     foreach (safe_enum_files($dir) as $f) {
         $name = basename($f);
+        if ($intersectNames !== null && !isset($intersectNames[$name])) {
+            continue;
+        }
         $relChild = trim(str_replace('\\', '/', to_rel($f, $ctx['vol_base'])), '/');
-        $dict[$name] = hash_path($relChild, $ctx['prefix']);
+        $dict[hash_path($relChild, $ctx['prefix'])] = $name;
     }
 
     json_out(['list' => $dict]);

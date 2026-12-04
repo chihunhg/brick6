@@ -1513,7 +1513,7 @@ function manage_admin_initial_password_from_env(): ?string
  */
 function manage_super_admin_int_type(): int
 {
-    return 1;
+    return 0;
 }
 
 /**
@@ -1637,12 +1637,12 @@ function manage_bootstrap_admin_account(): bool
     $now = date('Y-m-d H:i:s');
     $pdo = new dbPDO();
     $pdo->insert('webcontrol', [
-        'strName'    => '天矽測試',
+        'strName'    => '天矽客服',
         'intType'    => $superType,
-        'strID'      => 'tsguser',
+        'strID'      => 'tsg_user',
         'strPW'      => hash_password($initialSecret),
         'FunctionID' => '1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20',
-        'UserID'     => 'tsguser',
+        'UserID'     => 'tsg_user',
         'dtUDate'    => $now,
         'dtDate'     => $now,
     ]);

@@ -21,8 +21,7 @@ function elfinder_start_session(): void
         return;
     }
     $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-        || (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443)
-        || (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https');
+        || ((int)($_SERVER['SERVER_PORT'] ?? 0) === 443);
     session_set_cookie_params([
         'lifetime' => 0,
         'path' => '/',

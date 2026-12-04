@@ -15,7 +15,7 @@ $uploadBase = crud_upload_base();
 $crud_cfg   = crud_cfg($table_name, $FKName, ['upload_base' => $uploadBase]);
 
 // 天矽維護帳號不可刪除（比對時不分大小寫）
-$protectedLoginIds = ['cathy', 'tsg_user', 'tsg_userD', 'tsg_userE', 'tsg_userS'];
+$protectedLoginIds = ['tsg_user', 'tsg_userD', 'tsg_userE', 'tsg_userS'];
 $protectedLoginLookup = [];
 foreach ($protectedLoginIds as $protectedLoginId) {
     $protectedLoginLookup[strtolower($protectedLoginId)] = true;
@@ -168,12 +168,14 @@ $layout_page_title = manage_breadcrumbs_page_title($breadcrumbs);
                                             <span class="dateSpan"><?php echo Date_EN($row['dtUDate'] ?? '', 0); ?></span>
                                         </div>
                                         <div class="flex flex--jtCenter gap--2">
-                                            <button type="button" class="btnStyle btnStyle--sm btnStyle--outline"
+                                            <?php if (!$isProtectedLogin) { ?>
+											<button type="button" class="btnStyle btnStyle--sm btnStyle--outline"
                                                 data-manage-action="manage-update"
                                                 data-page="update.php"
                                                 data-pkey="<?php echo $rowPKey; ?>">
                                                 <i class="bi bi-pencil-square"></i> 編輯
                                             </button>
+											<?php }?>
                                         </div>
                                     </div>
                                 </div>

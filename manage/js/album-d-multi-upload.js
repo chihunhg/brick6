@@ -287,17 +287,29 @@ $(function () {
     });
   }
 
+  // 檔案輸入在拖放區內；click 若再冒泡，拖放區會再次 trigger，形成無限迴圈
+  $fileInput.on('click', function (e) {
+    e.stopPropagation();
+  });
+
+  function openFilePicker() {
+    if (!$fileInput.length || !$fileInput[0]) {
+      return;
+    }
+    $fileInput[0].click();
+  }
+
   $('#albumDChooseBtn').on('click', function (e) {
     e.preventDefault();
     e.stopPropagation();
-    $fileInput.trigger('click');
+    openFilePicker();
   });
 
   $dropzone.on('click', function (e) {
-    if ($(e.target).closest('#albumDChooseBtn, .album-d-upload-item').length) {
+    if ($(e.target).closest('#albumDChooseBtn, #albumDFileInput, .album-d-upload-item').length) {
       return;
     }
-    $fileInput.trigger('click');
+    openFilePicker();
   });
 
   $fileInput.on('change', function () {

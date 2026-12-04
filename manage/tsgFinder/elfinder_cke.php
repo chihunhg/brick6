@@ -12,7 +12,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/_auth.php';
 elfinder_require_backend_login('page');
 
-require_once dirname(__DIR__, 2) . '/include/sec.php';
+require_once __DIR__ . '/sec.php';
 
 foreach (security_cross_origin_headers(false) as $name => $value) {
     header($name . ': ' . $value);

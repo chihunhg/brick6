@@ -152,27 +152,12 @@
                 if ($isSuperAdmin) {
                     $menu[] = [
                         'type'     => 'LINK',
-                        'label'    => (string)($GLOBALS['Array_MU_Name'][98] ?? '單元設定'),
-                        'link'     => '../module/list.php',
-                        'isActive' => str_contains(str_replace('\\', '/', (string)($_SERVER['PHP_SELF'] ?? '')), '/module/'),
-                    ];
-                    $menu[] = [
-                        'type'     => 'LINK',
                         'label'    => (string)($GLOBALS['Array_MU_Name'][97] ?? '語系設定'),
                         'link'     => '../language/list.php?manNo=97',
                         'isActive' => $manNo === 97,
                     ];
                 }
                 $selfPath = str_replace('\\', '/', (string)($_SERVER['PHP_SELF'] ?? ''));
-                $canSeeTokenUsage = $isSuperAdmin || in_array(31, $Left_Menu, true);
-                if ($canSeeTokenUsage) {
-                    $menu[] = [
-                        'type'     => 'LINK',
-                        'label'    => 'Token 用量',
-                        'link'     => '../token/list.php?manNo=31',
-                        'isActive' => str_contains($selfPath, '/token/list.php'),
-                    ];
-                }
                 $menu[] = [
                     'type'     => 'LINK',
                     'label'    => '變更密碼',

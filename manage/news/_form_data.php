@@ -40,9 +40,9 @@ if (!function_exists('news_validate_by_show_type')) {
                 continue;
             }
             $label = (string)($array_lang[$i] ?? ('語系' . $i));
-            if (trim((string)($filter['strURL' . $i] ?? '')) === '') {
-                $msg .= '【' . $label . "】連結空白\n";
-            }
+            // if (trim((string)($filter['strURL' . $i] ?? '')) === '') {
+            //     $msg .= '【' . $label . "】連結空白\n";
+            // }
         }
 
         return $msg;

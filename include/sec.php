@@ -433,10 +433,72 @@ if (!function_exists('sync_app_session_id_cookie')) {
     }
 }
 
+if (!function_exists('manage_session_cookie_paths')) {
+    /** 舊版可能把 PHPSESSID 種在子目錄，這些 path 會比 path=/ 更早被瀏覽器送出 */
+    function manage_session_cookie_paths(): array
+    {
+        $paths = ['/'];
+        $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+        $dir = rtrim(dirname($script), '/');
+        $guard = 0;
+        while ($dir !== '' && $dir !== '/' && $dir !== '.' && $guard < 12) {
+            $paths[] = $dir;
+            $paths[] = $dir . '/';
+            $parent = dirname($dir);
+            if ($parent === $dir || $parent === '.' || $parent === '') {
+                break;
+            }
+            $dir = rtrim(str_replace('\\', '/', $parent), '/');
+            $guard++;
+        }
+
+        return array_values(array_unique($paths));
+    }
+}
+
+if (!function_exists('expire_shadow_session_cookies')) {
+    /**
+     * 清掉 path／Domain 不同的舊 PHPSESSID。
+     * 不刪目前這顆 path=/、未指定 Domain 的 cookie，避免把剛登入的 session 一起清掉。
+     */
+    function expire_shadow_session_cookies(): void
+    {
+        if (headers_sent()) {
+            return;
+        }
+        $name = session_name();
+        $host = strtolower((string)(parse_url('//' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST) ?? ''));
+        $domains = [null];
+        if ($host !== '' && str_contains($host, '.') && filter_var($host, FILTER_VALIDATE_IP) === false) {
+            $domains[] = $host;
+        }
+        foreach (manage_session_cookie_paths() as $path) {
+            foreach ($domains as $domain) {
+                if ($path === '/' && $domain === null) {
+                    continue;
+                }
+                foreach ([false, true] as $secure) {
+                    $opts = [
+                        'expires' => time() - 42000,
+                        'path' => $path,
+                        'secure' => $secure,
+                        'httponly' => true,
+                        'samesite' => 'Lax',
+                    ];
+                    if ($domain !== null) {
+                        $opts['domain'] = $domain;
+                    }
+                    setcookie($name, '', $opts);
+                }
+            }
+        }
+    }
+}
+
 if (!function_exists('regenerate_session_on_login')) {
     /**
-     * 登入成功（權限提升）時輪換 Session ID，並同步舊版自訂 SessionID cookie。
-     * 只送出一條新的 session cookie；換發失敗時保留原 session，避免登入後立刻被當成未登入。
+     * 登入成功（權限提升）時輪換 Session ID，並清掉舊路徑的 PHPSESSID。
+     * 換發失敗時保留原 session，避免登入後立刻被當成未登入。
      */
     function regenerate_session_on_login(): void
     {
@@ -444,55 +506,29 @@ if (!function_exists('regenerate_session_on_login')) {
             session_start();
         }
 
-        $saved = $_SESSION;
-        $saved['logout'] = date('Y-m-d H:i:s', time() + 1800);
+        $_SESSION['logout'] = date('Y-m-d H:i:s', time() + 1800);
 
         if (headers_sent() || session_id() === '') {
-            $_SESSION = $saved;
             return;
         }
 
         $previousId = session_id();
-        $_SESSION = $saved;
-        // session 進行中不能改 use_cookies；先寫入並關閉，再關掉自動 Set-Cookie 後換發
-        session_write_close();
-        ini_set('session.use_cookies', '0');
-        session_id($previousId);
-        session_start();
-        $_SESSION = $saved;
-
-        $rotated = session_regenerate_id(true);
-        $newId = session_id();
-        if (!$rotated || $newId === '' || $newId === $previousId) {
-            session_write_close();
-            ini_set('session.use_cookies', '1');
-            session_id($previousId);
-            session_start();
-            $_SESSION = $saved;
+        if (!session_regenerate_id(true) || session_id() === '' || session_id() === $previousId) {
             return;
         }
 
-        session_write_close();
-        session_id($newId);
-        session_start();
-        if ((string)($_SESSION['Manage'] ?? '') !== (string)($saved['Manage'] ?? '')
-            || (string)($_SESSION['Login_ID'] ?? '') !== (string)($saved['Login_ID'] ?? '')) {
-            $_SESSION = $saved;
+        expire_shadow_session_cookies();
+        if (!headers_sent()) {
+            $params = session_get_cookie_params();
+            $opts = [
+                'path' => '/',
+                'secure' => !empty($params['secure']),
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ];
+            setcookie(session_name(), session_id(), $opts);
         }
-
-        if (headers_sent()) {
-            return;
-        }
-
-        header_remove('Set-Cookie');
-        $opts = session_cookie_options();
-        $opts['path'] = '/';
-        $opts['httponly'] = true;
-        $opts['samesite'] = 'Lax';
-        $opts['secure'] = function_exists('_is_https') ? _is_https() : $opts['secure'];
-        setcookie(session_name(), $newId, $opts);
-        $GLOBALS['SessionID'] = $newId;
-        setcookie('SessionID', $newId, $opts);
+        sync_app_session_id_cookie();
     }
 }
 
