@@ -80,6 +80,30 @@
     return tpl.innerHTML;
   }
 
+  // 游標用的空段落。切到原始碼時 DOM 裡會先插入選取標記，清掉標記後又變回 <p><br></p>。
+  function isEmptyEditorHtml(html) {
+    var raw = String(html || "")
+      .replace(/<span\b[^>]*jodit-selection_marker[^>]*>[\s\S]*?<\/span>/gi, "")
+      .replace(/[\uFEFF\u200b]/g, "")
+      .trim();
+    if (raw === "" || /^(?:<br\s*\/?>)+$/i.test(raw)) {
+      return true;
+    }
+    var box = document.createElement("div");
+    box.innerHTML = raw;
+    if (box.querySelector("img,iframe,video,audio,table,hr,ul,ol,svg,object,embed")) {
+      return false;
+    }
+    return (box.textContent || "").replace(/\u00a0/g, "").trim() === "";
+  }
+
+  function clearEmptySource(editor) {
+    var area = editor.container && editor.container.querySelector("textarea.jodit-source__mirror");
+    if (area && isEmptyEditorHtml(area.value)) {
+      area.value = "";
+    }
+  }
+
   function isPickedImage(url, mime) {
     if (mime && /^image\//i.test(String(mime))) {
       return true;
@@ -465,7 +489,7 @@
       "\n",
       "link",
 	  //預設關閉elfinder
-      //elfinderButton,
+      elfinderButton,
       "image",
       "table",
       videoButton,
@@ -551,6 +575,8 @@
       removeEmptyElements: false,
       replaceNBSP: false,
       fillEmptyParagraph: false,
+      // 空白編輯器仍會留 <p><br></p> 給游標；讀取與存檔時收成空字串
+      collapseEmptyValueToEmptyString: true,
       denyTags: DENY_TAGS,
       sanitizer: preSanitize,
       removeEventAttributes: true,
@@ -592,6 +618,16 @@
       if (removeUntrusted(editor.editor)) {
         editor.updateElementValue();
       }
+    });
+    // 設定裡的 events 回呼，this 是事件物件，沒有 getNativeEditorValue。
+    // 切換原始碼會先插入選取標記再讀 HTML，內建收空段落比對不到，清掉標記後又留下 <p><br></p>。
+    editor.events.on("beforeGetValueFromEditor", function () {
+      if (isEmptyEditorHtml(editor.getNativeEditorValue())) {
+        return "";
+      }
+    });
+    editor.events.on("afterSetMode", function () {
+      clearEmptySource(editor);
     });
     if (!el.id) {
       return editor;

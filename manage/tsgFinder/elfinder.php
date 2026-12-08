@@ -50,7 +50,13 @@ try {
     switch ($cmd) {
         case 'init':
         case 'open':      handle_open($cmd === 'init'); break;
-        case 'tmb':       json_out(['images' => new stdClass()]); break;
+        case 'tmb':
+            $tmbTarget = $_GET['target'] ?? '';
+            if (is_string($tmbTarget) && $tmbTarget !== '') {
+                handle_tmb_image($tmbTarget);
+            }
+            json_out(['images' => new stdClass()]);
+            break;
         case 'upload':    handle_upload(); break;
         case 'rm':        handle_rm(); break;
         case 'rename':    handle_rename(); break;
@@ -622,7 +628,7 @@ function as_file_info(string $physical, string $relFromRoot, string $baseUrl, st
 
     $ext = strtolower(pathinfo($physical, PATHINFO_EXTENSION));
     $isImg = in_array($ext, ['jpg','jpeg','png','gif','webp','svg','bmp'], true);
-    $url = url_combine($baseUrl, $volPrefix === TRASH_VOL_PREFIX ? '' : $relFromRoot);
+    $url = $volPrefix === TRASH_VOL_PREFIX ? '' : url_combine($baseUrl, $relFromRoot);
 
     $info = [
         'name'     => $name,
@@ -638,7 +644,9 @@ function as_file_info(string $physical, string $relFromRoot, string $baseUrl, st
         'volumeid' => $volPrefix,
     ];
 
-    if ($isImg && $volPrefix !== TRASH_VOL_PREFIX) {
+    if ($isImg && $volPrefix === TRASH_VOL_PREFIX) {
+        $info['tmb'] = 'elfinder.php?cmd=tmb&target=' . rawurlencode((string)$info['hash']);
+    } elseif ($isImg) {
         $info['tmb'] = $url;
     }
 
@@ -1076,6 +1084,36 @@ function handle_empty(): void {
         @unlink($f);
     }
     json_out(['changed' => [elfinder_trash_root_info($ctx['trash_root'])]]);
+}
+
+/** 已登入時輸出回收桶圖片，供縮圖使用。不提供公開 URL。 */
+function handle_tmb_image(string $target): void {
+    $target = str_replace(["\r", "\n"], '', $target);
+    if ($target === '' || str_contains($target, "\0")) {
+        http_response_code(404);
+        exit;
+    }
+    $ctx = elfinder_context_from_hash($target);
+    $ext = strtolower(pathinfo($ctx['rel'], PATHINFO_EXTENSION));
+    $allowed = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'];
+    if (!$ctx['is_trash'] || $ctx['rel'] === '' || !in_array($ext, $allowed, true)) {
+        http_response_code(404);
+        exit;
+    }
+    $physical = elfinder_physical_path($ctx, $ctx['rel']);
+    if (!is_file($physical)) {
+        http_response_code(404);
+        exit;
+    }
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    header('Content-Type: ' . get_mime_by_ext($ext));
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: private, max-age=300');
+    header('Content-Length: ' . (string)filesize($physical));
+    readfile($physical);
+    exit;
 }
 
 /** 輸出 JSON 並結束執行 */

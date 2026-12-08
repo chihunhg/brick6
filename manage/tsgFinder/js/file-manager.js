@@ -72,6 +72,7 @@
       size: Number(raw.size) || 0,
       ts: Number(raw.ts) || 0,
       url: typeof raw.url === "string" ? raw.url : "",
+      tmb: typeof raw.tmb === "string" ? raw.tmb : "",
       isDir: mime === "directory"
     };
   }
@@ -129,6 +130,23 @@
     return "";
   }
 
+  function safeThumb(url) {
+    if (!url || url.indexOf("\\") !== -1 || url.indexOf("..") !== -1 || url.indexOf("//") !== -1) {
+      return "";
+    }
+    if (url.indexOf("elfinder.php?cmd=tmb&target=") !== 0) {
+      return "";
+    }
+    return url;
+  }
+
+  function imagePreview(item) {
+    if (!item || item.isDir || item.mime.indexOf("image/") !== 0) {
+      return "";
+    }
+    return safeUrl(item.url) || safeThumb(item.tmb);
+  }
+
   function FileManager(root, options) {
     this.root = root;
     this.onPick = options.onPick || function () {};
@@ -143,6 +161,9 @@
     this.sortDesc = false;
     this.largeIcons = false;
     this.buttons = {};
+    this.dirMap = {};
+    this.rootHash = "";
+    this.trashHash = "";
     this.build();
     this.open("");
   }
@@ -192,7 +213,7 @@
     this.workzone.className = "elfinder-workzone";
 
     this.navbar = document.createElement("div");
-    this.navbar.className = "elfinder-navbar ui-state-default";
+    this.navbar.className = "elfinder-navbar elfinder-tree ui-state-default";
 
     this.cwdWrap = document.createElement("div");
     this.cwdWrap.className = "elfinder-cwd-wrapper";
@@ -213,13 +234,26 @@
     this.pathEl.appendChild(this.pathCwd);
     this.statEl = document.createElement("div");
     this.statEl.className = "elfinder-stat-size";
-    this.statEl.id = "status";
     this.statusbar.appendChild(this.pathEl);
     this.statusbar.appendChild(this.statEl);
 
     this.root.appendChild(this.toolbar);
     this.root.appendChild(this.workzone);
     this.root.appendChild(this.statusbar);
+    this.layout();
+    window.addEventListener("resize", function () {
+      self.layout();
+    });
+  };
+
+  FileManager.prototype.layout = function () {
+    var zoneH = this.root.clientHeight - this.toolbar.offsetHeight - this.statusbar.offsetHeight;
+    if (zoneH < 120) {
+      zoneH = 120;
+    }
+    this.workzone.style.height = zoneH + "px";
+    this.navbar.style.height = zoneH + "px";
+    this.cwdWrap.style.height = zoneH + "px";
   };
 
   FileManager.prototype.makeButton = function (spec) {
@@ -404,6 +438,7 @@
         self.remember(hash || "");
       }
       self.cwd = readItem(data.cwd);
+      self.rememberDirs(data.files, self.cwd);
       self.items = [];
       var files = data && data.files;
       if (Object.prototype.toString.call(files) === "[object Array]") {
@@ -600,7 +635,7 @@
 
   FileManager.prototype.quicklook = function () {
     var item = this.selected();
-    var url = item ? safeUrl(item.url) : "";
+    var url = imagePreview(item);
     if (!url) {
       return;
     }
@@ -618,7 +653,7 @@
       this.onStatus(false, "未取得檔案 URL");
       return;
     }
-    this.onPick({ name: item.name, url: url });
+    this.onPick({ name: item.name, url: url, mime: item.mime });
   };
 
   FileManager.prototype.visibleItems = function () {
@@ -668,42 +703,135 @@
     this.syncButtons();
   };
 
+  FileManager.prototype.rememberDirs = function (files, cwd) {
+    var parentHash = cwd && cwd.hash ? cwd.hash : "";
+    if (parentHash) {
+      var known = Object.keys(this.dirMap);
+      for (var k = 0; k < known.length; k++) {
+        var old = this.dirMap[known[k]];
+        if (!old || old.phash !== parentHash) {
+          continue;
+        }
+        if (old.hash === this.rootHash || old.hash === this.trashHash) {
+          continue;
+        }
+        delete this.dirMap[old.hash];
+      }
+    }
+    var list = [];
+    if (Object.prototype.toString.call(files) === "[object Array]") {
+      for (var i = 0; i < files.length; i++) {
+        var item = readItem(files[i]);
+        if (item && item.isDir && item.hash) {
+          list.push(item);
+        }
+      }
+    }
+    if (cwd && cwd.isDir && cwd.hash) {
+      list.push(cwd);
+    }
+    for (var n = 0; n < list.length; n++) {
+      var dir = list[n];
+      this.dirMap[dir.hash] = dir;
+      if (!dir.phash) {
+        if (dir.hash.indexOf("t1_") === 0) {
+          this.trashHash = dir.hash;
+        } else {
+          this.rootHash = dir.hash;
+        }
+      }
+    }
+  };
+
+  FileManager.prototype.childDirs = function (parentHash) {
+    var rows = [];
+    var hashes = Object.keys(this.dirMap);
+    for (var i = 0; i < hashes.length; i++) {
+      var item = this.dirMap[hashes[i]];
+      if (!item || !item.isDir || item.phash !== parentHash) {
+        continue;
+      }
+      if (item.hash === this.rootHash || item.hash === this.trashHash) {
+        continue;
+      }
+      rows.push(item);
+    }
+    rows.sort(function (a, b) {
+      return a.name.localeCompare(b.name, "zh-Hant");
+    });
+    return rows;
+  };
+
+  FileManager.prototype.isOnPath = function (hash) {
+    var current = this.cwd ? this.cwd.hash : "";
+    var guard = 0;
+    while (current && guard < 40) {
+      if (current === hash) {
+        return true;
+      }
+      var node = this.dirMap[current];
+      current = node ? node.phash : "";
+      guard += 1;
+    }
+    return false;
+  };
+
   FileManager.prototype.renderNav = function () {
     if (!this.cwd) {
       return;
     }
-    if (!this.cwd.phash) {
-      this.rootHash = this.cwd.hash;
+    if (this.rootHash) {
+      this.renderBranch(this.rootHash, 0, {});
     }
-    this.navbar.appendChild(this.navItem("files", this.rootHash || "", !this.cwd.phash));
-    for (var i = 0; i < this.items.length; i++) {
-      if (this.items[i].isDir) {
-        this.navbar.appendChild(this.navItem(this.items[i].name, this.items[i].hash, false));
-      }
-    }
-    if (!this.navbar.childNodes.length) {
-      var empty = document.createElement("div");
-      empty.className = "elfinder-navbar-dir";
-      empty.textContent = "files";
-      this.navbar.appendChild(empty);
+    if (this.trashHash) {
+      this.renderBranch(this.trashHash, 0, {});
     }
   };
 
-  FileManager.prototype.navItem = function (name, hash, active) {
+  FileManager.prototype.renderBranch = function (hash, depth, seen) {
+    if (!hash || seen[hash] || depth > 30) {
+      return;
+    }
+    var item = this.dirMap[hash];
+    if (!item) {
+      return;
+    }
+    seen[hash] = true;
+    var active = !!(this.cwd && this.cwd.hash === hash);
+    this.navbar.appendChild(this.navItem(item, active, depth));
+    var expand = hash === this.rootHash || this.isOnPath(hash);
+    if (!expand) {
+      return;
+    }
+    var children = this.childDirs(hash);
+    for (var i = 0; i < children.length; i++) {
+      this.renderBranch(children[i].hash, depth + 1, seen);
+    }
+  };
+
+  FileManager.prototype.navItem = function (item, active, depth) {
     var self = this;
     var row = document.createElement("div");
-    row.className = "elfinder-navbar-dir" + (active ? " ui-state-active" : "");
+    var rootClass = "";
+    if (!item.phash) {
+      rootClass = item.hash === this.trashHash
+        ? " elfinder-navbar-root elfinder-navbar-root-trash"
+        : " elfinder-navbar-root elfinder-navbar-root-local";
+    }
+    row.className = "elfinder-navbar-dir" + rootClass + (active ? " ui-state-active" : "");
+    row.style.paddingLeft = (35 + depth * 16) + "px";
     var icon = document.createElement("span");
     icon.className = "elfinder-navbar-icon";
+    icon.style.left = (14 + depth * 16) + "px";
     var label = document.createElement("span");
-    label.textContent = name;
+    label.textContent = item.name;
     row.appendChild(icon);
     row.appendChild(label);
     row.addEventListener("click", function () {
       if (active) {
         return;
       }
-      self.open(hash || "");
+      self.open(item.hash || "");
     });
     return row;
   };
@@ -716,7 +844,7 @@
     wrap.className = "elfinder-cwd-file-wrapper";
     var icon = document.createElement("div");
     var iconClass = "elfinder-cwd-icon " + (item.isDir ? "elfinder-cwd-icon-directory" : "elfinder-cwd-icon-image");
-    var preview = !item.isDir && item.mime.indexOf("image/") === 0 ? safeUrl(item.url) : "";
+    var preview = imagePreview(item);
     if (preview) {
       icon.className = iconClass + " elfinder-cwd-bgurl";
       icon.style.backgroundImage = "url(\"" + preview.replace(/"/g, "") + "\")";
