@@ -13,3 +13,33 @@
 .jodit-container.jodit .jodit-wysiwyg {
   background: #fff;
 }
+
+/* 欄寬、列高拖曳把手。內建直向把手的線是透明的，這裡改成看得到的。 */
+.jodit-workplace .jodit-col-resizer,
+.jodit-workplace .jodit-row-resizer {
+  position: absolute;
+  z-index: 5;
+  background: rgba(36, 47, 138, 0.45);
+}
+
+.jodit-workplace .jodit-col-resizer {
+  width: 6px;
+  margin-left: -3px;
+  cursor: col-resize;
+}
+
+.jodit-workplace .jodit-row-resizer {
+  height: 6px;
+  margin-top: -3px;
+  cursor: row-resize;
+}
+
+/* 字型、字級按鈕要露出目前選取文字的名稱，避免被擠成只有圖示。 */
+.jodit-container .jodit-toolbar-button_font .jodit-toolbar-button__text,
+.jodit-container .jodit-toolbar-button_fontsize .jodit-toolbar-button__text {
+  display: inline-flex;
+  max-width: 7.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
