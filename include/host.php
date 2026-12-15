@@ -11,6 +11,7 @@
  *
  * 常用環境變數：APP_ENV、TRUSTED_DOMAINS、APP_DOMAIN、FORCE_HTTPS、
  *   TRUSTED_PROXIES、PASSWORD_PEPPER、DB_*
+ * 編碼金鑰不從 .env 讀取，見 include/crypto_key.php
  *
  * 使用方式：
  *   require_once __DIR__ . '/host.php';
@@ -889,3 +890,6 @@ if (!function_exists('verify_password')) {
         return $ok;
     }
 }
+
+require_once __DIR__ . '/crypto_key.php';
+app_crypto_scrub_env_secret();

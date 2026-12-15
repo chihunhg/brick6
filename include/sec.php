@@ -12,7 +12,7 @@ declare(strict_types=1);
  * - 同源檢查：check_same_origin()
  * - CSP（nonce + strict-dynamic）：csp_nonce(), csp_policy_frontend_string(), csp_frontend_script_elem_directives(), send_security_headers(), script_open(), script_close(), manage_inline_script(), json_ld_script_tag()
  * - Token 簽章：sign_id(), verify_id()
- * - 對稱加解密：sec_encrypt(), sec_decrypt()（金鑰 APP_SECRET_KEY）
+ * - 對稱加解密：sec_encrypt(), sec_decrypt()（金鑰檔，不讀 .env）
  * - 視圖常用安全輔助：safe_tel(), tel_href(), is_external_link(), safe_inline_html()
  * - 個資遮罩顯示：mask_name(), mask_mobile(), mask_tel(), mask_email(), mask_pii()
  */
@@ -1372,24 +1372,23 @@ if (!function_exists('safe_inline_html')) {
 }
 
 /* -------------------------------------------------------
- * 對稱加解密（.env APP_SECRET_KEY）
+ * 對稱加解密（專案與網站目錄外的金鑰檔）
  * -----------------------------------------------------*/
 
 if (!function_exists('sec_crypto_key_bytes')) {
     /**
-     * 由 APP_SECRET_KEY（或自訂 key）衍生 32-byte 金鑰
+     * 由編碼金鑰檔（或呼叫端傳入的 key）衍生 32-byte 金鑰
      *
      * @throws RuntimeException 未設定金鑰時
      */
     function sec_crypto_key_bytes(?string $key = null): string
     {
-        $raw = $key;
-        if ($raw === null || $raw === '') {
-            $raw = (string)($_ENV['APP_SECRET_KEY'] ?? getenv('APP_SECRET_KEY') ?: '');
-        }
-        $raw = trim($raw);
+        $raw = $key !== null ? trim($key) : '';
         if ($raw === '') {
-            throw new RuntimeException('APP_SECRET_KEY 未設定，無法加解密。');
+            if (!function_exists('app_crypto_secret')) {
+                require_once __DIR__ . '/crypto_key.php';
+            }
+            $raw = app_crypto_secret();
         }
 
         return hash('sha256', $raw, true);

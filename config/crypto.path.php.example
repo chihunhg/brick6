@@ -1,0 +1,15 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * 編碼金鑰檔路徑（範例）。
+ *
+ * 1. 複製本檔為同目錄的 crypto.path.php（勿提交版本庫）
+ * 2. 金鑰檔放在網站目錄與 brick6 專案目錄之外，檔案裡只放一行金鑰原文
+ * 3. 不要把這把金鑰寫進 .env 或任何 PHP 程式
+ *
+ * 已用這把金鑰加密的資料（例如 MFA）不能改金鑰，否則無法解密。
+ * 正式機範例：return '/var/www/vhosts/example.com/private/app_secret.key';
+ */
+
+return dirname(__DIR__) . '/../brick6-secrets/app_secret.key';

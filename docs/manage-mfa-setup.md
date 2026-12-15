@@ -36,7 +36,7 @@
 **技術選型：**
 
 - 自建 TOTP（Base32 + HMAC-SHA1，30 秒週期），**無** Composer OTP 套件
-- Secret 以 `Authcode()` + `APP_SECRET_KEY` 加密存入 `webcontrol.totp_secret`
+- Secret 以 `Authcode()` 加密存入 `webcontrol.totp_secret`。金鑰放在網站與專案目錄外的檔案，由 `config/crypto.path.php` 指向，不要寫進 `.env` 或程式
 - QR Code 使用外部 API：`api.qrserver.com`（`mfa_setup.php` 需能連外，或自行改成本機產 QR）
 - 寄信一律經 `SendMail()` → `.env` 的 `MAIL_API_URL`（禁止本機 SMTP）
 
@@ -136,8 +136,7 @@ ALTER TABLE webcontrol
 同步更新 `.env.example`（勿提交 `.env`）。
 
 ```env
-# 必填：加密 totp_secret
-APP_SECRET_KEY=change_me_to_random_string
+# 編碼金鑰不要寫在 .env。見 config/crypto.path.php.example
 
 # 本機開發（影響 MAIL API SSL 預設行為）
 APP_ENV=local
@@ -345,7 +344,7 @@ MANAGE_MFA_ONBOARD_EMAIL=1
 | `manage_mfa_schema_ready()` | 偵測 migration 3.1 是否已執行 |
 | `manage_mfa_onboard_schema_ready()` | 偵測 migration 3.2 是否已執行 |
 | `manage_mfa_generate_secret()` / `manage_mfa_verify_totp()` | TOTP 演算法 |
-| `manage_mfa_encrypt_secret()` / `manage_mfa_decrypt_secret()` | 依 `Authcode` + `APP_SECRET_KEY` |
+| `manage_mfa_encrypt_secret()` / `manage_mfa_decrypt_secret()` | 依 `Authcode` 與目錄外的編碼金鑰檔 |
 | `manage_mfa_begin_pending_login()` / `manage_mfa_complete_login()` | Session 狀態 |
 | `manage_mfa_verify_for_user()` | TOTP 或備用碼 |
 | `manage_mfa_save_enabled()` / `manage_mfa_disable()` | 寫入 DB |
@@ -573,7 +572,7 @@ MANAGE_MFA_ONBOARD_EMAIL=1
 □ 6.  修改 manage/_inc.php（§6.1）
 □ 7.  修改 manage/login/index.php（§6.2）
 □ 8.  修改 manage/_sidebar.php（§6.3）
-□ 9.  更新 .env：APP_SECRET_KEY、MAIL_API_URL、MANAGE_MFA_*
+□ 9.  設定目錄外的編碼金鑰檔（config/crypto.path.php），以及 .env 的 MAIL_API_URL、MANAGE_MFA_*
 □ 10. 設定 webset.FromMail
 □ 11. （可選）control 模組 _form_data / _detail / addin / mfa_resend_mail
 □ 12. （可選）Function.php SendMail SSL + manage-csp.js data-manage-confirm
@@ -610,7 +609,7 @@ MANAGE_MFA_ONBOARD_EMAIL=1
 3. `manage/login/mfa_verify.php`
 4. `manage/control/mfa_setup.php`
 5. `manage/_inc.php` + `manage/login/index.php` 整合
-6. `.env` 的 `APP_SECRET_KEY`
+6. 目錄外的編碼金鑰檔（`config/crypto.path.php`）
 
 使用者自行到側欄完成綁定；無 Email onboarding。
 
@@ -634,7 +633,7 @@ MANAGE_MFA_ONBOARD_EMAIL=1
 | 重發信按鈕無反應 | 重發 `<form>` 巢狀在主表單內 | 移到主 `</form>` 外（§6.9） |
 | QR 不顯示 | CSP `img-src` 擋外連 | 允許 `api.qrserver.com` 或改本機 QR |
 | TOTP 永遠錯誤 | 手機時間不同步 | 開啟 App 自動同步時間 |
-| Secret 解密失敗 | `APP_SECRET_KEY` 變更 | 需重新綁定所有帳號 |
+| Secret 解密失敗 | 編碼金鑰檔內容被換掉 | 需重新綁定所有帳號 |
 
 ---
 

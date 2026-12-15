@@ -713,7 +713,14 @@ function Authcode($string, $operation = 'DECODE', $key = '', $expiry = 0) {
         throw new Exception('Libsodium 未啟用。');
     }
     $operation = strtoupper($operation);
-    $key = hash('sha256', $key ?: ($_ENV['APP_SECRET_KEY'] ?? 'default_key'), true); // 32 bytes
+    $material = is_string($key) ? trim($key) : '';
+    if ($material === '') {
+        if (!function_exists('app_crypto_secret')) {
+            require_once __DIR__ . '/crypto_key.php';
+        }
+        $material = app_crypto_secret();
+    }
+    $key = hash('sha256', $material, true); // 32 bytes
     $nonce_len = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
 
     if ($operation === 'ENCODE') {

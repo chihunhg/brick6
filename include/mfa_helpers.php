@@ -176,7 +176,7 @@ if (!function_exists('manage_mfa_encrypt_secret')) {
         if (!function_exists('Authcode')) {
             return '';
         }
-        return (string)Authcode($secretBase32, 'ENCODE', (string)($_ENV['APP_SECRET_KEY'] ?? ''), 0);
+        return (string)Authcode($secretBase32, 'ENCODE', '', 0);
     }
 }
 
@@ -186,7 +186,7 @@ if (!function_exists('manage_mfa_decrypt_secret')) {
         if ($encrypted === '' || !function_exists('Authcode')) {
             return '';
         }
-        return (string)Authcode($encrypted, 'DECODE', (string)($_ENV['APP_SECRET_KEY'] ?? ''), 0);
+        return (string)Authcode($encrypted, 'DECODE', '', 0);
     }
 }
 

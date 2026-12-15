@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 config/env.path.php
+config/crypto.path.php
 
 # ===== 使用者上傳與執行期資料 =====
 Upload/
