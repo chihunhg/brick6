@@ -4411,6 +4411,42 @@ if (!function_exists('crud_remove_dangerous_html_embeds')) {
     }
 }
 
+if (!function_exists('crud_editor_html_is_blank')) {
+    /**
+     * 編輯器清空後仍可能送出游標用空段落或不斷行空白。
+     * 沒有文字，也沒有圖、表、清單、分隔線或影片時，視為已清空。
+     */
+    function crud_editor_html_is_blank(string $html): bool
+    {
+        $raw = preg_replace('/<span\b[^>]*jodit-selection_marker[^>]*>[\s\S]*?<\/span>/i', '', $html) ?? $html;
+        $raw = str_replace(["\u{FEFF}", "\u{200B}"], '', $raw);
+        $raw = trim($raw);
+        if ($raw === '' || preg_match('/^(?:<br\s*\/?>)+$/i', $raw) === 1) {
+            return true;
+        }
+        if (preg_match('/<(?:img|iframe|video|audio|table|hr|ul|ol|svg|object|embed)\b/i', $raw) === 1) {
+            return false;
+        }
+        $text = html_entity_decode(strip_tags($raw), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = str_replace("\u{00A0}", '', $text);
+        $text = preg_replace('/\s+/u', '', $text) ?? '';
+
+        return $text === '';
+    }
+}
+
+if (!function_exists('crud_prepare_editor_html')) {
+    /** 編輯器 HTML 寫入前：空殼收成空字串，其餘只清危險標籤 */
+    function crud_prepare_editor_html(string $html): string
+    {
+        if (crud_editor_html_is_blank($html)) {
+            return '';
+        }
+
+        return crud_sanitize_ckeditor_html_for_storage($html);
+    }
+}
+
 if (!function_exists('crud_sanitize_ckeditor_html_for_storage')) {
     /**
      * CKEditor 寫入 DB 前只移除危險標籤與危險字元，保留 span style（色碼、字級）
@@ -4457,7 +4493,7 @@ if (!function_exists('crud_decode_b64_content_multilang')) {
                     $error .= "【{$k}】解碼失敗或格式不合法\n";
                     continue;
                 }
-                $contents[$lang][$block] = crud_sanitize_ckeditor_html_for_storage($html);
+                $contents[$lang][$block] = crud_prepare_editor_html($html);
                 continue;
             }
             if (!preg_match('/^Contents(\d+)_(\d+)$/', (string)$k, $m)) {
@@ -4468,14 +4504,14 @@ if (!function_exists('crud_decode_b64_content_multilang')) {
             if ($block < 1 || $block > $maxBlock || $lang < 1) {
                 continue;
             }
+            // 已有非空白的 b64 內容時，不用明文再覆蓋。明文清空也要留下空字串，否則舊內文清不掉。
             if (isset($contents[$lang][$block]) && $contents[$lang][$block] !== '') {
                 continue;
             }
-            $html = (string)$v;
-            if ($html === '') {
+            if (!is_scalar($v)) {
                 continue;
             }
-            $contents[$lang][$block] = crud_sanitize_ckeditor_html_for_storage($html);
+            $contents[$lang][$block] = crud_prepare_editor_html((string)$v);
         }
 
         return ['contents' => $contents, 'error' => $error];
@@ -4570,14 +4606,14 @@ if (!function_exists('crud_save_lang_slots')) {
                 }
                 if ($html === '') {
                     $plainKey = 'Contents1_' . $n;
-                    if (isset($filter[$plainKey]) && (string)$filter[$plainKey] !== '') {
-                        $html = (string)$filter[$plainKey];
+                    if (isset($filter[$plainKey]) && is_scalar($filter[$plainKey])) {
+                        $html = crud_prepare_editor_html((string)$filter[$plainKey]);
                     }
                 }
-                if ($html === '' && isset($filter['Contents' . $n])) {
-                    $html = (string)$filter['Contents' . $n];
+                if ($html === '' && isset($filter['Contents' . $n]) && is_scalar($filter['Contents' . $n])) {
+                    $html = crud_prepare_editor_html((string)$filter['Contents' . $n]);
                 }
-                $row['Contents'] = crud_sanitize_ckeditor_html_for_storage($html);
+                $row['Contents'] = $html;
             }
             if (isset($filter['intLink' . $n]) && crud_table_has_column($tableLang, 'intLink')) {
                 $row['intLink'] = SqlFilter($filter['intLink' . $n], 'int');
@@ -4941,15 +4977,25 @@ if (!function_exists('crud_save_msg_blocks_multilang')) {
             }
             for ($i = 1; $i <= $blockCount; $i++) {
                 $showKey = 'isShow' . $i . '_' . $n;
-                $html    = crud_sanitize_ckeditor_html_for_storage(
-                    (string)($contentsByLangBlock[$n][$i] ?? '')
-                );
+                // 有送出這個編輯器（含清空）才覆寫 Contents。只改呈現方式時不要把舊內文清掉。
+                $blockPosted = isset($contentsByLangBlock[$n]) && array_key_exists($i, $contentsByLangBlock[$n]);
+                $html = $blockPosted
+                    ? crud_prepare_editor_html((string)$contentsByLangBlock[$n][$i])
+                    : '';
                 $imgSlot = $i + 1;
                 $layoutVal = null;
                 if ($saveContentLayout && array_key_exists('intType' . $imgSlot, $filter)) {
                     $layoutVal = manage_content_img_layout_slot_value($imgSlot, $filter['intType' . $imgSlot]);
                 }
-                if ($html === '' && !isset($filter[$showKey]) && $layoutVal === null) {
+                if (!$blockPosted && !isset($filter[$showKey]) && $layoutVal === null) {
+                    continue;
+                }
+
+                $existing = crud_fetch_one(
+                    "SELECT PKey FROM {$tableMsg} WHERE {$fkName} = :fk AND intLang = :lang AND Sort = :sort",
+                    ['fk' => $parentPKey, 'lang' => $n, 'sort' => $i]
+                );
+                if ($blockPosted && $html === '' && $existing === null && !isset($filter[$showKey]) && $layoutVal === null) {
                     continue;
                 }
 
@@ -4966,11 +5012,7 @@ if (!function_exists('crud_save_msg_blocks_multilang')) {
                     $row['isShow'] = SqlFilter((string)$filter[$showKey], 'tab');
                 }
 
-                $existing = crud_fetch_one(
-                    "SELECT PKey FROM {$tableMsg} WHERE {$fkName} = :fk AND intLang = :lang AND Sort = :sort",
-                    ['fk' => $parentPKey, 'lang' => $n, 'sort' => $i]
-                );
-                if ($html === '' && $existing !== null) {
+                if (!$blockPosted) {
                     unset($row['Contents']);
                 }
 
@@ -5095,7 +5137,24 @@ if (!function_exists('crud_decode_b64_content_fields')) {
                 $errors .= "【{$k}】解碼失敗或格式不合法\n";
                 continue;
             }
-            $decoded[(string)$k] = crud_sanitize_ckeditor_html_for_storage($html);
+            $decoded[(string)$k] = crud_prepare_editor_html($html);
+            $indexes[$idx] = true;
+        }
+
+        // 表單送的是 Contents{n} 明文（知識庫等）。清空也要收進 decoded，存檔才會覆寫舊內容。
+        foreach ($filter as $k => $v) {
+            if (!preg_match('/^Contents(\d+)$/', (string)$k, $m)) {
+                continue;
+            }
+            $idx = (int)$m[1];
+            if ($idx < 1 || !is_scalar($v)) {
+                continue;
+            }
+            $b64Key = 'Contents' . $idx . '_b64';
+            if (array_key_exists($b64Key, $decoded)) {
+                continue;
+            }
+            $decoded[$b64Key] = crud_prepare_editor_html((string)$v);
             $indexes[$idx] = true;
         }
 
